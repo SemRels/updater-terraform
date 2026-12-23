@@ -9,12 +9,25 @@
 Updates a Terraform variable that stores the application version.
 
 This plugin is distributed as the standalone Go binary
-`semrel-plugin-updater-terraform`. Semrel executes the binary as a subprocess,
-provides plugin configuration through `SEMREL_PLUGIN_*` environment variables,
-provides release context through `SEMREL_*` environment variables, reads
-standard output, and treats exit code `0` as success and any non-zero exit code
-as failure. Install the binary in `~/.semrel/plugins/` or anywhere on your
-`$PATH`.
+`semrel-plugin-updater-terraform`. semrel starts the binary and talks to it over the
+semrel gRPC plugin protocol (see [Protocol](#protocol)). Install the binary in
+`~/.semrel/plugins/` or anywhere on your `$PATH`.
+
+## Protocol
+
+This plugin speaks **only** the semrel gRPC plugin protocol
+([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
+built on [hashicorp/go-plugin](https://github.com/hashicorp/go-plugin) with the
+[semrel-api SDK](https://github.com/SemRels/semrel-api)). It requires a semrel
+core with gRPC plugin support
+([SemRels/semrel#432](https://github.com/SemRels/semrel/pull/432)). It serves the
+`FilesUpdaterPlugin` service; the release context (version, dry-run, ...)
+arrives in the `ReleaseContext` of each call, and `args` from `.semrel.yaml`
+arrive as its `config`.
+
+The legacy env/stdout/exit-code protocol is no longer supported. Running the
+binary directly prints a hint and exits with code `2`; `--version` prints the
+plugin version.
 
 ## Installation
 
@@ -64,23 +77,39 @@ plugins:
 
 ## Options
 
-Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
-passes each entry to the plugin as the environment variable shown in the table,
-so you can also set that variable directly (for example in your CI environment)
-instead of using `args`.
+Every option can be set as an entry under `args` in `.semrel.yaml`. You can
+also set the environment variable shown in the table (for example in your CI
+environment) instead of using `args`; `args` take precedence over the
+environment variable.
 
 | Argument | Environment variable | Required | Description | Default |
 | --- | --- | --- | --- | --- |
 | `file` | `SEMREL_PLUGIN_FILE` | Optional | Path to the Terraform file to update. | variables.tf |
 | `variable` | `SEMREL_PLUGIN_VARIABLE` | Optional | Terraform variable name to update. | app_version |
 
-## `SEMREL_*` release context used
+## Release context used
 
-| Variable | Description |
+The plugin reads these fields of the gRPC `ReleaseContext` (not process
+environment variables):
+
+| Field | Description |
 | --- | --- |
-| `SEMREL_VERSION` | Resolved release version for the current run. |
-| `SEMREL_NEXT_VERSION` | Next version computed by semrel for the release. |
-| `SEMREL_DRY_RUN` | Whether semrel is running in dry-run mode. |
+| `version` / `next_version` | Release version to write; a leading `v` is stripped. |
+| `dry_run` | In dry-run mode the plugin returns a unified diff in the report and does not modify the file. |
+
+## Testing locally
+
+Call the plugin through semrel instead of running the binary directly:
+
+```sh
+# dry run: prints the diff, leaves the file untouched
+semrel plugin call ./semrel-plugin-updater-terraform --phase pre-tag \
+  --arg file=versions.tf --version 1.2.0 --dry-run
+
+# real update
+semrel plugin call ./semrel-plugin-updater-terraform --phase pre-tag \
+  --arg file=versions.tf --version 1.2.0
+```
 
 ## Example behavior
 

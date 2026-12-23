@@ -7,51 +7,71 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
+	"github.com/SemRels/semrel-api/sdk"
 	plugin "github.com/SemRels/updater-terraform/internal/plugin"
 )
 
-const pluginSchemaVersion = 1
+const (
+	pluginName          = "updater-terraform"
+	pluginSchemaVersion = 1
+)
+
+// version is set at build time via -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
-	os.Exit(run(os.Stdout, os.Stderr, os.Getenv))
+	sdk.Serve(sdk.Plugin{
+		Name:           pluginName,
+		Version:        version,
+		SchemaVersion:  pluginSchemaVersion,
+		SupportsDryRun: true,
+		Updater:        newUpdaterServer(),
+	})
 }
 
 func run(stdout, stderr io.Writer, getenv func(string) string) int {
 	_, _ = fmt.Fprintf(stderr, "plugin_schema_version=%d\n", pluginSchemaVersion)
-	version := getenv("SEMREL_VERSION")
-	if version == "" {
-		version = getenv("SEMREL_NEXT_VERSION")
+	next := getenv("SEMREL_VERSION")
+	if next == "" {
+		next = getenv("SEMREL_NEXT_VERSION")
 	}
-	if version == "" {
+	if next == "" {
 		_, _ = fmt.Fprintln(stderr, "updater-terraform: SEMREL_VERSION is required")
 		return 1
 	}
-	version = strings.TrimPrefix(version, "v")
+	next = strings.TrimPrefix(next, "v")
 
-	file := getenv("SEMREL_PLUGIN_FILE")
-	if file == "" {
-		file = "versions.tf"
-	}
+	file := targetFile(getenv)
 
-	if strings.EqualFold(getenv("SEMREL_DRY_RUN"), "true") || getenv("SEMREL_DRY_RUN") == "1" || strings.EqualFold(getenv("SEMREL_PLUGIN_DRY_RUN"), "true") {
-		diff, err := plugin.NewUpdater().Diff(file, version)
+	if isDryRun(getenv) {
+		diff, err := plugin.NewUpdater().Diff(file, next)
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, "updater-terraform:", err)
 			return 1
 		}
-		_, _ = fmt.Fprintf(stderr, "[dry-run] updater-terraform: would update %s to version %s\n", file, version)
+		_, _ = fmt.Fprintf(stderr, "[dry-run] updater-terraform: would update %s to version %s\n", file, next)
 		_, _ = io.WriteString(stdout, diff)
 		return 0
 	}
 
-	if err := plugin.NewUpdater().Update(file, version); err != nil {
+	if err := plugin.NewUpdater().Update(file, next); err != nil {
 		_, _ = fmt.Fprintln(stderr, "updater-terraform:", err)
 		return 1
 	}
 
-	_, _ = fmt.Fprintf(stdout, "updater-terraform: updated %s to version %s\n", file, version)
+	_, _ = fmt.Fprintf(stdout, "updater-terraform: updated %s to version %s\n", file, next)
 	return 0
+}
+
+func targetFile(getenv func(string) string) string {
+	if file := getenv("SEMREL_PLUGIN_FILE"); file != "" {
+		return file
+	}
+	return "versions.tf"
+}
+
+func isDryRun(getenv func(string) string) bool {
+	return strings.EqualFold(getenv("SEMREL_DRY_RUN"), "true") || getenv("SEMREL_DRY_RUN") == "1" || strings.EqualFold(getenv("SEMREL_PLUGIN_DRY_RUN"), "true")
 }
