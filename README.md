@@ -18,9 +18,8 @@ semrel gRPC plugin protocol (see [Protocol](#protocol)). Install the binary in
 This plugin speaks **only** the semrel gRPC plugin protocol
 ([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
 built on [hashicorp/go-plugin](https://github.com/hashicorp/go-plugin) with the
-[semrel-api SDK](https://github.com/SemRels/semrel-api)). It requires a semrel
-core with gRPC plugin support
-([SemRels/semrel#432](https://github.com/SemRels/semrel/pull/432)). It serves the
+[semrel-api SDK](https://github.com/SemRels/semrel-api)). It requires semrel
+0.33.0 or later. It serves the
 `FilesUpdaterPlugin` service; the release context (version, dry-run, ...)
 arrives in the `ReleaseContext` of each call, and `args` from `.semrel.yaml`
 arrive as its `config`.
