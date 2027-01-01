@@ -20,7 +20,7 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
 
-RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} VERSION=${VERSION} \
     task build
 
 # ── distroless release image ───────────────────────────────────────────────────
